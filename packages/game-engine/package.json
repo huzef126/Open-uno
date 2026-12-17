@@ -1,0 +1,17 @@
+{
+  "name": "@card-clash/game-engine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Deterministic, framework-free Card Clash rules engine",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@card-clash/game-config": "workspace:*"
+  }
+}

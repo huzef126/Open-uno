@@ -1,0 +1,330 @@
+@import 'tailwindcss';
+
+/* ── Design tokens ─────────────────────────────────────────────────────────── */
+@theme {
+  --font-sans: var(--font-display), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --color-card-red: #e5383b;
+  --color-card-blue: #2b7de9;
+  --color-card-green: #2fa84f;
+  --color-card-yellow: #f2b705;
+  --color-card-wild: #17151f;
+
+  --color-ink: #f7f7fb;
+  --color-muted: #b9b8c9;
+  --color-panel: rgb(17 16 28 / 0.72);
+  --color-panel-strong: rgb(13 12 22 / 0.92);
+  --color-line: rgb(255 255 255 / 0.12);
+
+  --radius-card: 0.6rem;
+  --shadow-card: 0 2px 0 rgb(0 0 0 / 0.25), 0 10px 24px -8px rgb(0 0 0 / 0.55);
+  --shadow-glow: 0 0 0 3px rgb(255 255 255 / 0.85), 0 0 24px 4px var(--accent-glow);
+
+  --animate-pulse-ring: pulse-ring 1.4s ease-out infinite;
+  --animate-pop: pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  --animate-shake: shake 0.45s ease-in-out both;
+
+  @keyframes pulse-ring {
+    0% { box-shadow: 0 0 0 0 var(--accent-glow); }
+    100% { box-shadow: 0 0 0 14px transparent; }
+  }
+  @keyframes pop {
+    0% { transform: scale(0.6); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-6px); }
+    40%, 80% { transform: translateX(6px); }
+  }
+}
+
+/* ── Mode themes (set via data-theme on <body> or a wrapper) ──────────────── */
+:root,
+[data-theme='classic'] {
+  --felt-1: #0f5a3c;
+  --felt-2: #083425;
+  --felt-3: #04170f;
+  --accent: #34d399;
+  --accent-strong: #10b981;
+  --accent-glow: rgb(52 211 153 / 0.55);
+  --accent-ink: #022c1c;
+}
+[data-theme='no_mercy'] {
+  --felt-1: #6b0f1a;
+  --felt-2: #3a0710;
+  --felt-3: #160307;
+  --accent: #ff4d5e;
+  --accent-strong: #e11d48;
+  --accent-glow: rgb(255 77 94 / 0.55);
+  --accent-ink: #2b0208;
+}
+[data-theme='custom'] {
+  --felt-1: #2a2f86;
+  --felt-2: #161a52;
+  --felt-3: #0a0c26;
+  --accent: #8b9cff;
+  --accent-strong: #6366f1;
+  --accent-glow: rgb(139 156 255 / 0.55);
+  --accent-ink: #0b0d33;
+}
+
+html {
+  color-scheme: dark;
+  -webkit-tap-highlight-color: transparent;
+  text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  color: var(--color-ink);
+  background:
+    radial-gradient(120% 90% at 50% 35%, var(--felt-1) 0%, var(--felt-2) 55%, var(--felt-3) 100%) fixed;
+  overscroll-behavior: none;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* Subtle felt texture without an image request. */
+.felt::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.08;
+  background-image:
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.5) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.6) 0 1px, transparent 1px 5px);
+  mix-blend-mode: overlay;
+}
+
+/* ── Game table ──────────────────────────────────────────────────────────── */
+
+/* Room behind the table: darker than the felt so the oval reads as an object. */
+.table-room {
+  background:
+    radial-gradient(80% 60% at 50% 45%, color-mix(in srgb, var(--felt-2) 70%, #000) 0%, var(--felt-3) 70%, #000 120%);
+}
+
+/* The oval table: felt in perspective with a wooden rim. Purely decorative. */
+.table-oval {
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  top: 4%;
+  bottom: -6%;
+  border-radius: 50%;
+  transform: perspective(1100px) rotateX(24deg);
+  transform-origin: 50% 60%;
+  /* The element itself is the wooden rim; ::before is the felt, ::after the felt weave. */
+  --rim: clamp(8px, 1.6vmin, 18px);
+  background:
+    linear-gradient(rgb(255 220 170 / 0.18), rgb(0 0 0 / 0.25)),
+    repeating-linear-gradient(100deg, #8a5426 0 6px, #74451e 6px 9px, #9a6130 9px 14px);
+  box-shadow:
+    inset 0 2px 0 rgb(255 225 180 / 0.35),
+    0 0 0 3px #3b2010,
+    0 30px 60px -10px rgb(0 0 0 / 0.75);
+}
+.table-oval::before,
+.table-oval::after {
+  content: '';
+  position: absolute;
+  inset: var(--rim);
+  border-radius: 50%;
+}
+.table-oval::before {
+  background:
+    radial-gradient(60% 55% at 50% 42%, color-mix(in srgb, var(--felt-1) 85%, #fff) 0%, var(--felt-1) 40%, var(--felt-2) 100%);
+  box-shadow:
+    inset 0 0 0 2px rgb(0 0 0 / 0.35),
+    inset 0 18px 40px rgb(0 0 0 / 0.45),
+    inset 0 -10px 30px rgb(255 255 255 / 0.06);
+}
+.table-oval::after {
+  opacity: 0.1;
+  background-image:
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.5) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.6) 0 1px, transparent 1px 5px);
+  mix-blend-mode: overlay;
+}
+.table-watermark {
+  position: absolute;
+  left: 50%;
+  bottom: 16%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-weight: 900;
+  letter-spacing: 0.3em;
+  font-size: clamp(0.9rem, 3.2vmin, 2rem);
+  color: rgb(255 255 255 / 0.07);
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.2);
+}
+
+/* Direction swirl: flattened so it lies on the tilted table, then spun. */
+.swirl-plane {
+  transform: scaleY(0.42);
+}
+.swirl-spin {
+  animation: swirl-spin 7s linear infinite;
+}
+.swirl-spin[data-dir='-1'] {
+  animation-direction: reverse;
+}
+@keyframes swirl-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* The round, glossy CLASH! button. */
+.clash-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 9999px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #fff;
+  text-shadow: 0 2px 0 rgb(0 0 0 / 0.35);
+  background: radial-gradient(circle at 50% 30%, #ff8a7a 0%, #f2342b 38%, #b3121a 78%, #7d0a10 100%);
+  box-shadow:
+    inset 0 -6px 10px rgb(0 0 0 / 0.35),
+    inset 0 3px 4px rgb(255 255 255 / 0.45),
+    0 6px 0 #6a0a0f,
+    0 12px 22px -4px rgb(0 0 0 / 0.6);
+  border: 3px solid #ffd6cf;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.2s ease;
+}
+.clash-btn::before {
+  /* Highlight on the dome. */
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  top: 7%;
+  height: 34%;
+  border-radius: 50%;
+  background: linear-gradient(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0));
+  pointer-events: none;
+}
+.clash-btn:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: inset 0 -4px 8px rgb(0 0 0 / 0.35), inset 0 3px 4px rgb(255 255 255 / 0.45), 0 2px 0 #6a0a0f, 0 6px 12px -4px rgb(0 0 0 / 0.6);
+}
+.clash-btn:disabled {
+  filter: grayscale(0.85) brightness(0.65);
+  cursor: not-allowed;
+}
+.clash-btn[data-live='true'] {
+  animation: clash-throb 0.9s ease-in-out infinite;
+}
+@keyframes clash-throb {
+  0%, 100% { filter: brightness(1); outline: 0 solid rgb(255 214 207 / 0.9); outline-offset: 0; }
+  60% { filter: brightness(1.2); outline: 6px solid rgb(255 214 207 / 0); outline-offset: 8px; }
+}
+
+/* "YOUR TURN" banner and the glow behind your hand while it is your turn. */
+.turn-banner-mine {
+  animation: turn-glow 1.1s ease-in-out infinite;
+}
+@keyframes turn-glow {
+  0%, 100% { box-shadow: 0 3px 0 rgb(0 0 0 / 0.35), 0 0 0 0 rgb(253 224 71 / 0.7); }
+  50% { box-shadow: 0 3px 0 rgb(0 0 0 / 0.35), 0 0 18px 6px rgb(253 224 71 / 0.55); }
+}
+.hand-glow {
+  background: radial-gradient(60% 100% at 50% 100%, rgb(253 224 71 / 0.38), transparent 75%);
+  animation: hand-glow 1.6s ease-in-out infinite;
+}
+@keyframes hand-glow {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+/* A card you can play right now: gold outline and a soft pulsing glow. */
+.card-playable {
+  box-shadow: 0 0 0 3px #fde047, 0 0 16px 4px rgb(253 224 71 / 0.6), var(--shadow-card);
+  animation: playable-glow 1.2s ease-in-out infinite;
+}
+@keyframes playable-glow {
+  0%, 100% { box-shadow: 0 0 0 3px #fde047, 0 0 10px 2px rgb(253 224 71 / 0.45), var(--shadow-card); }
+  50% { box-shadow: 0 0 0 3px #fff7b0, 0 0 22px 7px rgb(253 224 71 / 0.75), var(--shadow-card); }
+}
+
+/* Big, chunky action buttons (Draw / Pass / Take). */
+.game-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+  border-radius: 9999px;
+  border: 2px solid rgb(255 255 255 / 0.85);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #fff;
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.4);
+  box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.25), inset 0 2px 0 rgb(255 255 255 / 0.35), 0 4px 0 rgb(0 0 0 / 0.35);
+  transition: transform 0.1s ease;
+}
+.game-btn:active:not(:disabled) { transform: translateY(3px); }
+@media (max-height: 480px) {
+  .game-btn { min-height: 2.1rem; padding: 0 0.8rem; font-size: 0.8rem; }
+}
+.game-btn:disabled { filter: grayscale(0.8) brightness(0.7); }
+.game-btn-blue { background: linear-gradient(#5aa9ff, #1d6fe0); }
+.game-btn-red { background: linear-gradient(#ff6b6b, #c81e2b); }
+.game-btn-slate { background: linear-gradient(#7c8aa5, #475569); }
+.game-btn-green { background: linear-gradient(#4ade80, #15803d); }
+.game-btn[data-attention='true'] {
+  animation: btn-attention 1s ease-in-out infinite;
+}
+/* Glow only (no size change), so the button never moves under a finger. */
+@keyframes btn-attention {
+  0%, 100% { box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.25), inset 0 2px 0 rgb(255 255 255 / 0.35), 0 4px 0 rgb(0 0 0 / 0.35), 0 0 0 0 rgb(253 224 71 / 0.9); }
+  70% { box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.25), inset 0 2px 0 rgb(255 255 255 / 0.35), 0 4px 0 rgb(0 0 0 / 0.35), 0 0 0 10px rgb(253 224 71 / 0); }
+}
+
+/* Active seat glow. */
+.seat-glow {
+  box-shadow: 0 0 0 3px #fff, 0 0 18px 6px var(--accent-glow);
+}
+
+.safe-pad {
+  padding-top: max(env(safe-area-inset-top), 0.5rem);
+  padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+  padding-left: max(env(safe-area-inset-left), 0.5rem);
+  padding-right: max(env(safe-area-inset-right), 0.5rem);
+}
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+html[data-reduced-motion='true'] *,
+html[data-reduced-motion='true'] *::before,
+html[data-reduced-motion='true'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
+/* Visually hidden but available to screen readers. */
+.sr-only-focusable:not(:focus):not(:active) {
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}

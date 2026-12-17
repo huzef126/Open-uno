@@ -1,0 +1,51 @@
+{
+  "name": "card-clash",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Card Clash — an original multiplayer shedding card game (2–6 players, online private rooms, offline AI, PWA).",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @card-clash/web --filter @card-clash/game-server dev",
+    "dev:web": "pnpm --filter @card-clash/web dev",
+    "dev:server": "pnpm --filter @card-clash/game-server dev",
+    "build": "pnpm --filter @card-clash/database generate && pnpm -r --filter ./apps/* build",
+    "start:web": "pnpm --filter @card-clash/web start",
+    "start:server": "pnpm --filter @card-clash/game-server start",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:sim": "vitest run --project game-engine --project ai-engine",
+    "test:e2e": "playwright test",
+    "db:up": "docker compose up -d postgres",
+    "db:generate": "pnpm --filter @card-clash/database generate",
+    "db:migrate": "pnpm --filter @card-clash/database migrate:dev",
+    "db:deploy": "pnpm --filter @card-clash/database migrate:deploy",
+    "db:seed": "pnpm --filter @card-clash/database seed",
+    "db:validate": "pnpm --filter @card-clash/database validate",
+    "assets": "pnpm --filter @card-clash/web assets"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.0",
+    "@types/node": "26.6.12",
+    "dotenv": "17.2.3",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
+    "pg": "8.23.1",
+    "prettier": "3.10.3",
+    "socket.io-client": "4.8.4",
+    "tsx": "4.23.16",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}

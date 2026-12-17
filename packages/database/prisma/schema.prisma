@@ -1,0 +1,346 @@
+// Card Clash — PostgreSQL schema.
+// All timestamps are stored as timestamptz (UTC). Private game state (hands, draw pile) lives only in
+// GameSnapshot.state / GameEvent.payload, which are never exposed by any public API.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum GameMode {
+  CLASSIC
+  NO_MERCY
+  CUSTOM
+}
+
+enum MatchFormat {
+  SINGLE
+  FIRST_TO_2
+  FIRST_TO_3
+  POINTS
+}
+
+enum RoomStatus {
+  WAITING
+  PLAYING
+  FINISHED
+  EXPIRED
+}
+
+enum MatchStatus {
+  ACTIVE
+  FINISHED
+  ABANDONED
+}
+
+enum SeatKind {
+  HUMAN
+  BOT
+}
+
+enum RoomRole {
+  PLAYER
+  SPECTATOR
+}
+
+enum StatScope {
+  ALL
+  CLASSIC
+  NO_MERCY
+  CUSTOM
+}
+
+enum LeaderboardPeriod {
+  DAILY
+  WEEKLY
+  ALL_TIME
+}
+
+model GuestUser {
+  id         String   @id @default(uuid()) @db.Uuid
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  lastSeenAt DateTime @default(now()) @db.Timestamptz(3)
+
+  profile            PlayerProfile?
+  sessions           GuestSession[]
+  hostedRooms        Room[]             @relation("RoomHost")
+  roomPlayers        RoomPlayer[]
+  matchPlayers       MatchPlayer[]
+  statistics         PlayerStatistics[]
+  leaderboardEntries LeaderboardEntry[]
+  rematchVotes       RematchVote[]
+
+  @@index([lastSeenAt])
+}
+
+/// Opaque session tokens. Only an HMAC of the token is stored.
+model GuestSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  guestId    String    @db.Uuid
+  tokenHash  String    @unique @db.VarChar(128)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  lastUsedAt DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt  DateTime  @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+  userAgent  String?   @db.VarChar(256)
+
+  guest GuestUser @relation(fields: [guestId], references: [id], onDelete: Cascade)
+
+  @@index([guestId])
+  @@index([expiresAt])
+}
+
+model PlayerProfile {
+  guestId     String   @id @db.Uuid
+  displayName String   @db.VarChar(20)
+  avatar      String   @db.VarChar(32)
+  color       String   @db.VarChar(16)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  guest GuestUser @relation(fields: [guestId], references: [id], onDelete: Cascade)
+}
+
+model Room {
+  id        String     @id @default(uuid()) @db.Uuid
+  /// Six-character join code. Unique while the room is open; cleared (NULL) when the room closes so codes can be reused.
+  code      String?    @unique @db.Char(6)
+  lastCode  String     @db.Char(6)
+  status    RoomStatus @default(WAITING)
+  hostId    String     @db.Uuid
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @db.Timestamptz(3)
+  expiresAt DateTime   @db.Timestamptz(3)
+  closedAt  DateTime?  @db.Timestamptz(3)
+
+  host         GuestUser     @relation("RoomHost", fields: [hostId], references: [id], onDelete: Cascade)
+  settings     RoomSettings?
+  players      RoomPlayer[]
+  matches      Match[]
+  rematchVotes RematchVote[]
+
+  @@index([status, expiresAt])
+  @@index([hostId])
+}
+
+model RoomSettings {
+  roomId          String      @id @db.Uuid
+  mode            GameMode
+  matchFormat     MatchFormat
+  maxPlayers      Int         @db.SmallInt
+  turnTimerSec    Int         @db.SmallInt
+  allowSpectators Boolean     @default(true)
+  spectatorLimit  Int         @default(20) @db.SmallInt
+  aiDifficulty    String      @db.VarChar(8)
+  /// Full validated rule set (game-config RuleSet).
+  rules           Json
+  updatedAt       DateTime    @updatedAt @db.Timestamptz(3)
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+}
+
+model RoomPlayer {
+  id              String    @id @default(uuid()) @db.Uuid
+  roomId          String    @db.Uuid
+  guestId         String?   @db.Uuid
+  role            RoomRole  @default(PLAYER)
+  kind            SeatKind  @default(HUMAN)
+  seatIndex       Int?      @db.SmallInt
+  botName         String?   @db.VarChar(20)
+  botDifficulty   String?   @db.VarChar(8)
+  isReady         Boolean   @default(false)
+  joinedAt        DateTime  @default(now()) @db.Timestamptz(3)
+  lastConnectedAt DateTime? @db.Timestamptz(3)
+  disconnectedAt  DateTime? @db.Timestamptz(3)
+
+  room  Room       @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  guest GuestUser? @relation(fields: [guestId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, seatIndex])
+  @@unique([roomId, guestId])
+  @@index([guestId])
+}
+
+model Match {
+  id                  String      @id @default(uuid()) @db.Uuid
+  roomId              String      @db.Uuid
+  mode                GameMode
+  format              MatchFormat
+  rules               Json
+  status              MatchStatus @default(ACTIVE)
+  stateVersion        Int         @default(0)
+  roundNumber         Int         @default(1) @db.SmallInt
+  humanCount          Int         @db.SmallInt
+  leaderboardEligible Boolean     @default(false)
+  startedAt           DateTime    @default(now()) @db.Timestamptz(3)
+  finishedAt          DateTime?   @db.Timestamptz(3)
+
+  room         Room            @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  players      MatchPlayer[]
+  rounds       MatchRound[]
+  result       MatchResult?
+  events       GameEvent[]
+  snapshots    GameSnapshot[]
+  rematchVotes RematchVote[]
+
+  @@index([roomId])
+  @@index([status])
+  @@index([finishedAt])
+}
+
+model MatchPlayer {
+  id          String   @id @default(uuid()) @db.Uuid
+  matchId     String   @db.Uuid
+  guestId     String?  @db.Uuid
+  seatIndex   Int      @db.SmallInt
+  kind        SeatKind
+  displayName String   @db.VarChar(20)
+  avatar      String   @db.VarChar(32)
+  roundWins   Int      @default(0) @db.SmallInt
+  points      Int      @default(0)
+  placement   Int?     @db.SmallInt
+
+  match        Match         @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  guest        GuestUser?    @relation(fields: [guestId], references: [id], onDelete: SetNull)
+  roundResults RoundResult[]
+
+  @@unique([matchId, seatIndex])
+  @@unique([matchId, guestId])
+  @@index([guestId])
+}
+
+model MatchRound {
+  id          String    @id @default(uuid()) @db.Uuid
+  matchId     String    @db.Uuid
+  roundNumber Int       @db.SmallInt
+  startedAt   DateTime  @default(now()) @db.Timestamptz(3)
+  finishedAt  DateTime? @db.Timestamptz(3)
+  winnerSeat  Int?      @db.SmallInt
+  /// How the round ended: "emptied_hand" | "last_standing"
+  endReason   String?   @db.VarChar(24)
+
+  match   Match         @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  results RoundResult[]
+
+  @@unique([matchId, roundNumber])
+}
+
+model RoundResult {
+  id             String  @id @default(uuid()) @db.Uuid
+  roundId        String  @db.Uuid
+  matchPlayerId  String  @db.Uuid
+  won            Boolean @default(false)
+  eliminated     Boolean @default(false)
+  cardsRemaining Int     @db.SmallInt
+  points         Int     @default(0)
+  cardsPlayed    Int     @default(0)
+  clashCalls     Int     @default(0)
+  clashPenalties Int     @default(0)
+
+  round       MatchRound  @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  matchPlayer MatchPlayer @relation(fields: [matchPlayerId], references: [id], onDelete: Cascade)
+
+  @@unique([roundId, matchPlayerId])
+}
+
+/// One per match. Its unique matchId makes match finalisation idempotent.
+model MatchResult {
+  id                 String   @id @default(uuid()) @db.Uuid
+  matchId            String   @unique @db.Uuid
+  winnerSeat         Int      @db.SmallInt
+  winnerGuestId      String?  @db.Uuid
+  rankings           Json
+  roundsPlayed       Int      @db.SmallInt
+  durationMs         Int
+  statsApplied       Boolean  @default(false)
+  finalizedAt        DateTime @default(now()) @db.Timestamptz(3)
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+}
+
+/// Append-only authoritative event log. Payload may contain private data — server-internal only.
+model GameEvent {
+  id        BigInt   @id @default(autoincrement())
+  matchId   String   @db.Uuid
+  seq       Int
+  type      String   @db.VarChar(40)
+  actorSeat Int?     @db.SmallInt
+  payload   Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, seq])
+}
+
+/// Versioned full authoritative state used for crash recovery. Server-internal only.
+model GameSnapshot {
+  id        String   @id @default(uuid()) @db.Uuid
+  matchId   String   @db.Uuid
+  version   Int
+  state     Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, version])
+}
+
+model PlayerStatistics {
+  id                String    @id @default(uuid()) @db.Uuid
+  guestId           String    @db.Uuid
+  scope             StatScope
+  matchesPlayed     Int       @default(0)
+  matchesWon        Int       @default(0)
+  matchesLost       Int       @default(0)
+  roundsPlayed      Int       @default(0)
+  roundsWon         Int       @default(0)
+  currentStreak     Int       @default(0)
+  longestStreak     Int       @default(0)
+  mercyEliminations Int       @default(0)
+  clashDeclarations Int       @default(0)
+  clashPenalties    Int       @default(0)
+  cardsPlayed       Int       @default(0)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
+
+  guest GuestUser @relation(fields: [guestId], references: [id], onDelete: Cascade)
+
+  @@unique([guestId, scope])
+}
+
+model LeaderboardEntry {
+  id            String            @id @default(uuid()) @db.Uuid
+  guestId       String            @db.Uuid
+  period        LeaderboardPeriod
+  /// Start of the UTC day / ISO week; 1970-01-01 for ALL_TIME.
+  periodStart   DateTime          @db.Timestamptz(3)
+  scope         StatScope
+  matchesPlayed Int               @default(0)
+  matchesWon    Int               @default(0)
+  updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
+
+  guest GuestUser @relation(fields: [guestId], references: [id], onDelete: Cascade)
+
+  @@unique([guestId, period, periodStart, scope])
+  @@index([period, periodStart, scope, matchesWon])
+}
+
+model RematchVote {
+  id        String   @id @default(uuid()) @db.Uuid
+  roomId    String   @db.Uuid
+  matchId   String   @db.Uuid
+  guestId   String   @db.Uuid
+  accept    Boolean
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  room  Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  match Match     @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  guest GuestUser @relation(fields: [guestId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, guestId])
+}

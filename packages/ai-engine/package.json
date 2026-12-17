@@ -1,0 +1,18 @@
+{
+  "name": "@card-clash/ai-engine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Easy / Medium / Hard bots that only see legal player information",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@card-clash/game-config": "workspace:*",
+    "@card-clash/game-engine": "workspace:*"
+  }
+}

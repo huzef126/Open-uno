@@ -1,0 +1,19 @@
+{
+  "name": "@card-clash/shared-types",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Socket.IO event contracts and Zod payload schemas",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@card-clash/game-config": "workspace:*",
+    "@card-clash/game-engine": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

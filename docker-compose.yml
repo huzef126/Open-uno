@@ -1,0 +1,99 @@
+# Card Clash — local/production container stack.
+#   Dev database only:  docker compose up -d postgres
+#   Full stack:         docker compose --profile app up -d --build
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cardclash}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cardclash}
+      POSTGRES_DB: ${POSTGRES_DB:-cardclash}
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cardclash} -d ${POSTGRES_DB:-cardclash}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/game-server/Dockerfile
+      target: migrator
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-cardclash}:${POSTGRES_PASSWORD:-cardclash}@postgres:5432/${POSTGRES_DB:-cardclash}?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  game-server:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/game-server/Dockerfile
+      target: runner
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-cardclash}:${POSTGRES_PASSWORD:-cardclash}@postgres:5432/${POSTGRES_DB:-cardclash}?schema=public
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DISCONNECT_GRACE_SECONDS: ${DISCONNECT_GRACE_SECONDS:-30}
+      ROOM_IDLE_TTL_MINUTES: ${ROOM_IDLE_TTL_MINUTES:-60}
+      SPECTATOR_LIMIT: ${SPECTATOR_LIMIT:-20}
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+      SESSION_BEARER: ${SESSION_BEARER:-false}
+      BOT_DELAY_SCALE: ${BOT_DELAY_SCALE:-1}
+      RATE_LIMIT_SCALE: ${RATE_LIMIT_SCALE:-1}
+    ports:
+      - "${SERVER_PORT:-4000}:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  web:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_GAME_SERVER_URL: ${NEXT_PUBLIC_GAME_SERVER_URL:-http://localhost:4000}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      game-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  pgdata:
