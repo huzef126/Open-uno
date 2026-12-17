@@ -18,6 +18,7 @@ function walk(dir, prefix) {
 const assets = [
   ...walk(path.join(root, '.next', 'static'), '/_next/static').filter((f) => /\.(js|css|woff2?|svg|png)$/.test(f)),
   ...walk(path.join(root, 'public', 'sounds'), '/sounds').filter((f) => !f.includes('music')),
+  ...walk(path.join(root, 'public', 'cards'), '/cards'),
   ...walk(path.join(root, 'public', 'icons'), '/icons'),
 ];
 const buildIdFile = path.join(root, '.next', 'BUILD_ID');

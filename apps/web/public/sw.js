@@ -84,7 +84,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Hashed build assets never change: cache first.
-  if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/sounds/') || url.pathname.startsWith('/icons/')) {
+  if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/sounds/') || url.pathname.startsWith('/cards/') || url.pathname.startsWith('/icons/')) {
     event.respondWith(
       (async () => {
         const hit = await caches.match(req);

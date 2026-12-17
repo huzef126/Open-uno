@@ -20,9 +20,9 @@ const TONES: Record<Extract<Fx, { kind: 'stamp' }>['tone'], string> = {
 
 /** How long each effect stays mounted (ms), so the table can drop it afterwards. */
 export function fxDuration(fx: Fx): number {
-  if (fx.kind === 'fly') return 650 + Math.min(fx.count, 6) * 90;
-  if (fx.kind === 'stamp') return 1100;
-  return 800;
+  if (fx.kind === 'fly') return 1200 + Math.min(fx.count, 6) * 300;
+  if (fx.kind === 'stamp') return 1700;
+  return 1100;
 }
 
 /**
@@ -40,15 +40,17 @@ export function FxLayer({ items }: { items: Fx[] }) {
                 <motion.div
                   key={`${fx.id}-${i}`}
                   className="absolute -translate-x-1/2 -translate-y-1/2"
-                  initial={{ x: 0, y: 0, scale: 0.9, rotate: 0, opacity: 0 }}
+                  style={{ willChange: 'transform, opacity' }}
+                  initial={{ x: 0, y: 0, scale: 1, rotate: 0, opacity: 0 }}
                   animate={{
-                    x: [0, fx.dx * 0.5, fx.dx],
-                    y: [0, fx.dy * 0.5 - 30, fx.dy],
-                    scale: [0.9, 1, 0.55],
-                    rotate: [0, (i % 2 ? 1 : -1) * 25, (i % 2 ? 1 : -1) * 8],
-                    opacity: [0, 1, 0],
+                    // Lifts off the draw pile, arcs over and lands at the player who drew it.
+                    x: [0, 0, fx.dx * 0.55, fx.dx],
+                    y: [0, -18, fx.dy * 0.55 - 40, fx.dy],
+                    scale: [1, 1.15, 1.1, 0.8],
+                    rotate: [0, 0, (i % 2 ? 1 : -1) * 18, 0],
+                    opacity: [0, 1, 1, 0],
                   }}
-                  transition={{ duration: 0.55, delay: i * 0.09, ease: 'easeInOut', times: [0, 0.45, 1] }}
+                  transition={{ duration: 1.05, delay: i * 0.3, ease: 'easeInOut', times: [0, 0.15, 0.6, 1] }}
                 >
                   <CardView size="sm" />
                 </motion.div>
@@ -62,7 +64,7 @@ export function FxLayer({ items }: { items: Fx[] }) {
                   style={{ borderColor: CARD_HEX[fx.color], boxShadow: `0 0 30px ${CARD_HEX[fx.color]}` }}
                   initial={{ scale: 0.3, opacity: 0.9 }}
                   animate={{ scale: 5, opacity: 0 }}
-                  transition={{ duration: 0.75, ease: 'easeOut' }}
+                  transition={{ duration: 1, ease: 'easeOut' }}
                 />
               );
             }

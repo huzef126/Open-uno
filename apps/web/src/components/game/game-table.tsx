@@ -3,7 +3,7 @@
 import { CARD_LABELS, COLOR_LABELS, isWild, type Card, type QuickChatId, type ReactionId } from '@card-clash/game-config';
 import { ROUND_BREAK_MS, type GameEvent, type LegalSummary, type PublicGameView } from '@card-clash/game-engine';
 import { motion } from 'motion/react';
-import { ArrowLeft, Eye, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, Eye, RotateCw, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { describeEvent, phasePrompt } from '@/game/describe';
@@ -12,9 +12,11 @@ import { playSound, shout, vibrate, type SoundId } from '@/lib/sound';
 import { useActivity, useSettings } from '@/lib/stores';
 import { cn } from '@/lib/utils';
 import { Avatar } from './avatar';
+import { cardImage } from './card';
+import { allCardFaces } from './card-art';
 import { FxLayer, fxDuration, type Fx } from './fx-layer';
 import { Hand, companions } from './hand';
-import { useDeadline, useGameEvents, useMediaQuery, useTable } from './hooks';
+import { useGameLandscape, useDeadline, useGameEvents, useMediaQuery, useTable } from './hooks';
 import { ChallengePrompt, ColorPicker, MatchSummary, RoundSummary, SwapPicker } from './overlays';
 import { HowToPlayButton } from './how-to-play';
 import { QuickChatButton } from './quick-chat';
@@ -195,20 +197,38 @@ export function GameTable({ controller, onLeave, matchActions, chat, bubbles, he
   const mySeat = me?.seat ?? null;
   const n = view?.players.length ?? 0;
 
+  const askRotate = useGameLandscape(!!view);
+  const [portraitOk, setPortraitOk] = useState(false);
+  const sideSeats = useMediaQuery('(orientation: landscape) and (max-height: 880px)');
+  const smallSeats = useMediaQuery('(orientation: landscape) and (max-height: 720px)');
   const compact = useMediaQuery('(max-height: 480px) and (orientation: landscape)');
   const tall = useMediaQuery('(orientation: portrait) and (min-height: 740px)');
+  const narrow = useMediaQuery('(max-width: 420px)');
 
   // Opponents in play order starting from the next seat (spectators see everyone).
   const seats = useMemo(() => {
     if (!view) return [] as { seat: number; pos: SeatPos }[];
-    const layouts = compact ? SHORT_SEAT_LAYOUTS : tall ? PORTRAIT_SEAT_LAYOUTS : SEAT_LAYOUTS;
+    const layouts = sideSeats ? SHORT_SEAT_LAYOUTS : tall ? PORTRAIT_SEAT_LAYOUTS : SEAT_LAYOUTS;
     if (mySeat === null) {
-      const layout = compact ? (SHORT_SEAT_LAYOUTS[n] ?? []) : n === 6 ? SPECTATOR_LAYOUT_6 : (SEAT_LAYOUTS[n] ?? []);
+      const layout = sideSeats ? (SHORT_SEAT_LAYOUTS[n] ?? []) : n === 6 ? SPECTATOR_LAYOUT_6 : (SEAT_LAYOUTS[n] ?? []);
       return view.players.map((p, i) => ({ seat: p.seat, pos: layout[i] ?? { x: 50, y: 10 } }));
     }
     const layout = layouts[n - 1] ?? [];
     return Array.from({ length: n - 1 }, (_, i) => ({ seat: (mySeat + i + 1) % n, pos: layout[i]! }));
-  }, [view, mySeat, n, compact, tall]);
+  }, [view, mySeat, n, sideSeats, tall]);
+
+  // Stop the page behind the table from scrolling (address-bar bounce, stray overflow).
+  useEffect(() => {
+    document.documentElement.dataset.inGame = '';
+    return () => {
+      delete document.documentElement.dataset.inGame;
+    };
+  }, []);
+
+  // Warm the image cache with every card face, so a card never appears blank the first time it is seen.
+  useEffect(() => {
+    for (const face of allCardFaces()) new Image().src = cardImage(face);
+  }, []);
 
   useEffect(() => {
     if (!view) return;
@@ -247,8 +267,11 @@ export function GameTable({ controller, onLeave, matchActions, chat, bubbles, he
     const reduce = prefersReducedMotion(settings.motion);
     if (!reduce) {
       if (e.type === 'cards-drawn' && e.count > 0) {
-        const o = offsetTo(e.seat);
-        addFx({ kind: 'fly', dx: o.x, dy: o.y, count: e.count });
+        // Your own new cards fly from the pile into your hand themselves.
+        if (e.seat !== mySeat) {
+          const o = offsetTo(e.seat);
+          addFx({ kind: 'fly', dx: o.x, dy: o.y, count: e.count });
+        }
       }
       if (e.type === 'color-chosen') addFx({ kind: 'ripple', color: e.color });
     }
@@ -279,6 +302,17 @@ export function GameTable({ controller, onLeave, matchActions, chat, bubbles, he
     },
     [controller, busy],
   );
+
+  // Remember which cards were in your hand, so a card that leaves it for the pile can travel there.
+  const handIds = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    handIds.current = new Set(me?.hand.map((c) => c.id) ?? []);
+  }, [me?.hand]);
+  const topId = view?.discardTop[view.discardTop.length - 1]?.id ?? null;
+  // Decided once per top card, the moment it appears (later renders must not switch its animation).
+  const topOrigin = useRef<{ id: string | null; fromHand: boolean }>({ id: null, fromHand: false });
+  if (topOrigin.current.id !== topId) topOrigin.current = { id: topId, fromHand: !!topId && handIds.current.has(topId) };
+  const topFromHand = topOrigin.current.fromHand;
 
   const legal = me?.legal;
   const canAct = !!me && !me.stale && !busy;
@@ -340,7 +374,7 @@ export function GameTable({ controller, onLeave, matchActions, chat, bubbles, he
 
   if (!snap || !view) {
     return (
-      <div className="grid h-dvh place-items-center text-[var(--color-muted)]" role="status">
+      <div className="fixed inset-0 grid place-items-center text-[var(--color-muted)]" role="status">
         Loading table…
       </div>
     );
@@ -374,7 +408,8 @@ export function GameTable({ controller, onLeave, matchActions, chat, bubbles, he
   );
 
   return (
-    <div className="table-room safe-pad relative grid h-dvh select-none grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden" data-theme={view.rules.mode} data-testid="game-table">
+    // Pinned to the visible screen (not 100dvh, which some mobile browsers size past their toolbars).
+    <div className="table-room safe-pad fixed inset-0 grid select-none grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden" data-theme={view.rules.mode} data-testid="game-table">
       {/* Header */}
       <header className="relative z-20 flex items-center gap-2 px-1">
         <Button variant="ghost" size="icon" onClick={onLeave} aria-label="Leave game">
@@ -425,7 +460,8 @@ export function GameTable({ controller, onLeave, matchActions, chat, bubbles, he
               canCatch={!!legal && canAct && legal.catchTargets.includes(seat)}
               onCatch={() => void send({ type: 'catch-clash', target: seat })}
               bubble={bubbles?.[seat] ?? null}
-              compact={compact}
+              compact={smallSeats || (sideSeats && n >= 5)}
+              maxFan={narrow ? 4 : 6}
             />
           );
         })}
@@ -435,6 +471,7 @@ export function GameTable({ controller, onLeave, matchActions, chat, bubbles, he
           onDraw={() => void send({ type: 'draw' })}
           glyphs={settings.colorBlindGlyphs}
           fromOffset={fromOffset}
+          fromHand={topFromHand}
         />
         <FxLayer items={fx} />
         <div className="sr-only" aria-live="polite" role="status">
@@ -545,7 +582,8 @@ export function GameTable({ controller, onLeave, matchActions, chat, bubbles, he
               myTurn={myTurn}
               short={compact}
               onCardTap={onCardTap}
-              onDragPlay={(card) => onCardTap(card)}
+              onDragPlay={onCardTap}
+              discardTopId={topId}
             />
           </>
         ) : (
@@ -583,6 +621,18 @@ export function GameTable({ controller, onLeave, matchActions, chat, bubbles, he
         />
       )}
       {view.phase === 'MATCH_FINISHED' && result && <MatchSummary result={result} mySeat={mySeat} actions={matchActions(snap)} />}
+      {askRotate && !portraitOk && (
+        <div className="fixed inset-0 z-[100] grid place-items-center bg-black/85 p-6 text-center" role="dialog" aria-label="Turn your phone" data-testid="rotate-prompt">
+          <div className="flex flex-col items-center gap-4">
+            <RotateCw className="size-14 text-amber-300" aria-hidden="true" />
+            <div className="text-xl font-black">Turn your phone sideways</div>
+            <div className="max-w-xs text-sm text-white/75">The table is built for landscape. Rotate your phone to play.</div>
+            <button type="button" className="game-btn game-btn-slate" onClick={() => setPortraitOk(true)}>
+              Play upright anyway
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

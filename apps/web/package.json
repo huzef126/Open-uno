@@ -10,7 +10,8 @@
     "start": "next start --port 3000",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "assets": "node scripts/gen-sfx.mjs && node scripts/gen-icons.mjs"
+    "assets": "node scripts/gen-sfx.mjs && node scripts/gen-icons.mjs",
+    "cards": "tsx scripts/gen-cards.tsx"
   },
   "dependencies": {
     "@card-clash/ai-engine": "workspace:*",

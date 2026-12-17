@@ -1,12 +1,13 @@
 'use client';
 
-import { COLOR_LABELS, type Card, type Color } from '@card-clash/game-config';
+import { COLOR_LABELS, type Card } from '@card-clash/game-config';
 import type { PublicGameView, PublicPlayerView } from '@card-clash/game-engine';
 import { Bot, Skull, WifiOff } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { cn } from '@/lib/utils';
 import { Avatar, profileHex } from './avatar';
 import { CARD_HEX, CardView } from './card';
+import { cardLayoutId } from './hand';
 
 export interface SeatPos {
   x: number;
@@ -133,7 +134,7 @@ export function SeatTimer({ fraction, size, urgent }: { fraction: number; size: 
         pathLength={100}
         strokeDasharray="100"
         strokeDashoffset={100 * (1 - fraction)}
-        style={{ transition: 'stroke-dashoffset 0.25s linear' }}
+        style={{ transition: 'stroke-dashoffset 0.5s linear' }}
       />
     </svg>
   );
@@ -207,7 +208,7 @@ export function TurnBanner({
           <div className="absolute inset-x-0 bottom-0 h-[3px] bg-black/25" aria-hidden="true">
             <div
               className={cn('h-full', urgent ? 'bg-rose-500' : mine ? 'bg-[#7c2d12]' : 'bg-white')}
-              style={{ width: `${timer.fraction * 100}%`, transition: 'width 0.25s linear' }}
+              style={{ width: `${timer.fraction * 100}%`, transition: 'width 0.5s linear' }}
             />
           </div>
         )}
@@ -228,6 +229,7 @@ export function OpponentSeat({
   onCatch,
   bubble,
   compact = false,
+  maxFan = 6,
 }: {
   player: PublicPlayerView;
   pos: SeatPos;
@@ -241,8 +243,10 @@ export function OpponentSeat({
   bubble?: string | null;
   /** Short landscape screens: a one-line seat without the card fan. */
   compact?: boolean;
+  /** Most face-down cards drawn in the fan (fewer on narrow phones so the fan stays on screen). */
+  maxFan?: number;
 }) {
-  const fan = compact ? 0 : Math.min(player.cardCount, 6);
+  const fan = compact ? 0 : Math.min(player.cardCount, maxFan);
   const avatarSize = compact ? 30 : 46;
   return (
     <div
@@ -252,7 +256,7 @@ export function OpponentSeat({
         active && 'z-[15]',
         compact
           ? 'w-[7.5rem] flex-row text-left [--seat-half:3.75rem] [--seat-vhalf:1.25rem]'
-          : 'w-[5.5rem] flex-col text-center [--seat-half:2.75rem] [--seat-vhalf:3rem] sm:w-28 sm:[--seat-half:3.5rem]',
+          : 'w-[5.5rem] flex-col text-center [--seat-half:2.9rem] [--seat-vhalf:3.4rem] sm:w-28 sm:[--seat-half:3.5rem]',
       )}
       // Keep the whole seat on screen on narrow or short tables.
       style={{
@@ -262,23 +266,9 @@ export function OpponentSeat({
       data-testid={`seat-${player.seat}`}
     >
       <div className="relative shrink-0">
-        {active && !compact && (
-          <motion.div
-            className="absolute -top-6 left-1/2 -translate-x-1/2 text-xl leading-none text-amber-300 drop-shadow-[0_2px_2px_rgb(0_0_0/0.6)]"
-            animate={{ y: [0, -5, 0] }}
-            transition={{ duration: 0.8, repeat: Infinity, ease: 'easeInOut' }}
-            aria-hidden="true"
-          >
-            ▼
-          </motion.div>
-        )}
-        <motion.div
-          className={cn('rounded-[28%]', active && 'seat-glow')}
-          animate={active ? { scale: [1, 1.07, 1] } : { scale: 1 }}
-          transition={active ? { duration: 1.2, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.2 }}
-        >
+        <div className={cn('rounded-[28%]', active && 'seat-glow')}>
           <Avatar avatar={player.avatar} color={player.color} size={avatarSize} framed className={cn(player.eliminated && 'opacity-50 grayscale')} />
-        </motion.div>
+        </div>
         {active && timer && <SeatTimer fraction={timer.fraction} size={avatarSize} urgent={timer.seconds <= 5} />}
         <motion.span
           key={player.cardCount}
@@ -320,15 +310,13 @@ export function OpponentSeat({
             {Array.from({ length: fan }, (_, i) => {
               const mid = (fan - 1) / 2;
               return (
-                <motion.div
+                <div
                   key={i}
-                  initial={{ opacity: 0, y: -12 }}
-                  animate={{ opacity: 1, y: Math.abs(i - mid) * 1.5 }}
                   className={cn(i > 0 && '-ml-5')}
-                  style={{ rotate: (i - mid) * 9, transformOrigin: '50% 120%' }}
+                  style={{ transform: `translateY(${Math.abs(i - mid) * 1.5}px) rotate(${(i - mid) * 9}deg)`, transformOrigin: '50% 120%' }}
                 >
                   <CardView size="xs" />
-                </motion.div>
+                </div>
               );
             })}
           </div>
@@ -358,67 +346,13 @@ export function OpponentSeat({
   );
 }
 
-const R = 44;
-function polar(deg: number, r = R) {
-  const a = (deg * Math.PI) / 180;
-  return { x: 50 + r * Math.cos(a), y: 50 + r * Math.sin(a) };
-}
-/** A clockwise arc from `a0` to `a1` degrees with an arrowhead at the end. */
-function arcArrow(a0: number, a1: number) {
-  const s = polar(a0);
-  const e = polar(a1);
-  const t = (a1 * Math.PI) / 180;
-  const tan = { x: -Math.sin(t), y: Math.cos(t) };
-  const nor = { x: Math.cos(t), y: Math.sin(t) };
-  const f = (n: number) => n.toFixed(2);
-  return {
-    arc: `M ${f(s.x)} ${f(s.y)} A ${R} ${R} 0 0 1 ${f(e.x)} ${f(e.y)}`,
-    head: `M ${f(e.x + tan.x * 9)} ${f(e.y + tan.y * 9)} L ${f(e.x + nor.x * 7)} ${f(e.y + nor.y * 7)} L ${f(e.x - nor.x * 7)} ${f(e.y - nor.y * 7)} Z`,
-  };
-}
-const SWIRL = [arcArrow(195, 320), arcArrow(15, 140)];
-
-/** Two arrows circling the piles in the direction of play, tinted with the active colour. */
-export function DirectionSwirl({ direction, color }: { direction: 1 | -1; color: Color | null }) {
-  const tint = color ? CARD_HEX[color] : '#7de8d8';
-  return (
-    <div
-      role="img"
-      aria-label={direction === 1 ? 'Play goes clockwise' : 'Play goes counter-clockwise'}
-      className="pointer-events-none absolute left-1/2 top-1/2 -z-10 aspect-square w-[175%] min-w-[13rem] -translate-x-1/2 -translate-y-1/2"
-    >
-      <div className="swirl-plane size-full">
-        <motion.div
-          key={direction}
-          className="size-full"
-          initial={{ scale: 0.4, rotate: direction * -270, opacity: 0 }}
-          animate={{ scale: 1, rotate: 0, opacity: 1 }}
-          transition={{ type: 'spring', stiffness: 120, damping: 14 }}
-        >
-          <div className="swirl-spin size-full" data-dir={direction}>
-            <svg viewBox="0 0 100 100" className="size-full overflow-visible" aria-hidden="true" style={{ transform: direction === -1 ? 'scaleX(-1)' : undefined }}>
-              {SWIRL.map((a, i) => (
-                <g key={i}>
-                  <path d={a.arc} fill="none" stroke={tint} strokeOpacity="0.25" strokeWidth="11" strokeLinecap="round" />
-                  <path d={a.arc} fill="none" stroke={tint} strokeOpacity="0.85" strokeWidth="5" strokeLinecap="round" style={{ transition: 'stroke 0.5s' }} />
-                  <path d={a.arc} fill="none" stroke="#fff" strokeOpacity="0.55" strokeWidth="1.5" strokeLinecap="round" />
-                  <path d={a.head} fill={tint} fillOpacity="0.95" stroke="#fff" strokeOpacity="0.6" strokeWidth="1" strokeLinejoin="round" />
-                </g>
-              ))}
-            </svg>
-          </div>
-        </motion.div>
-      </div>
-    </div>
-  );
-}
-
 export function CenterPiles({
   view,
   canDraw,
   onDraw,
   glyphs,
   fromOffset,
+  fromHand,
 }: {
   view: PublicGameView;
   canDraw: boolean;
@@ -426,19 +360,28 @@ export function CenterPiles({
   glyphs: boolean;
   /** Where the newest discard should fly in from (px offset from the pile). */
   fromOffset: { x: number; y: number };
+  /** The top card was just played from your hand: it travels from its spot there (shared layout id). */
+  fromHand: boolean;
 }) {
   const top: Card | undefined = view.discardTop[view.discardTop.length - 1];
   const under = view.discardTop.slice(-3, -1);
   const color = view.activeColor;
   const spin = fromOffset.x >= 0 ? -200 : 200;
   return (
-    <div className="absolute z-0 flex -translate-x-1/2 -translate-y-1/2 items-center gap-5 sm:gap-8" style={{ left: `${PILE_CENTER.x}%`, top: `${PILE_CENTER.y}%` }}>
-      <DirectionSwirl direction={view.direction} color={color} />
+    // Above the footer, so a card you play stays on top while it travels up from your hand.
+    <div className="absolute z-[25] flex -translate-x-1/2 -translate-y-1/2 items-center gap-5 sm:gap-8" style={{ left: `${PILE_CENTER.x}%`, top: `${PILE_CENTER.y}%` }}>
+      <span
+        role="img"
+        aria-label={view.direction === 1 ? 'Play goes clockwise' : 'Play goes counter-clockwise'}
+        className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-lg font-bold text-white/80"
+      >
+        {view.direction === 1 ? '\u21bb' : '\u21ba'}
+      </span>
       <button
         type="button"
         onClick={onDraw}
         disabled={!canDraw}
-        className={cn('relative rounded-[var(--radius-card)] transition', canDraw && 'animate-pulse-ring hover:-translate-y-1')}
+        className={cn('relative rounded-[var(--radius-card)] transition', canDraw && 'ring-2 ring-amber-300 hover:-translate-y-1')}
         data-testid="draw-pile"
       >
         <span aria-hidden="true" className="block">
@@ -471,24 +414,46 @@ export function CenterPiles({
           />
         ))}
         <AnimatePresence initial={false}>
-          {top && (
-            <motion.div
-              key={top.id}
-              initial={{ x: fromOffset.x, y: fromOffset.y, scale: 0.6, rotate: spin, opacity: 0.6 }}
-              animate={{
-                x: [fromOffset.x, fromOffset.x * 0.35, 0],
-                y: [fromOffset.y, fromOffset.y * 0.35 - 50, 0],
-                scale: [0.6, 1.25, 1],
-                rotate: [spin, spin * 0.25, 0],
-                opacity: 1,
-              }}
-              transition={{ duration: 0.5, ease: 'easeOut', times: [0, 0.6, 1] }}
-              className="relative"
-              data-testid="discard-top"
-            >
-              <CardView card={top} size="pile" glyphs={glyphs} chosenColor={color} />
-            </motion.div>
-          )}
+          {top &&
+            (fromHand ? (
+              <motion.div
+                key={top.id}
+                layoutId={cardLayoutId(top.id)}
+                // Solid the whole way: the hand copy vanishes as this one takes over.
+                layoutCrossfade={false}
+                initial={false}
+                transition={{ layout: { duration: 0.8, ease: [0.25, 0.8, 0.3, 1] } }}
+                className="relative"
+                data-testid="discard-top"
+              >
+                <CardView card={top} size="pile" glyphs={glyphs} chosenColor={color} />
+              </motion.div>
+            ) : (
+              // An opponent's card: flies in from their seat face down and flips over as it lands.
+              <motion.div
+                key={top.id}
+                initial={{ x: fromOffset.x, y: fromOffset.y, scale: 0.6, rotate: spin, rotateY: 180, opacity: 1 }}
+                animate={{
+                  x: [fromOffset.x, fromOffset.x * 0.35, 0],
+                  y: [fromOffset.y, fromOffset.y * 0.35 - 50, 0],
+                  scale: [0.6, 1.25, 1],
+                  rotate: [spin, spin * 0.25, 0],
+                  // Travels face down, flips over as it lands.
+                  rotateY: [180, 180, 0],
+                }}
+                transition={{ duration: 1.05, ease: 'easeInOut', times: [0, 0.6, 1] }}
+                className="relative"
+                style={{ transformStyle: 'preserve-3d', transformPerspective: 800 }}
+                data-testid="discard-top"
+              >
+                <div style={{ backfaceVisibility: 'hidden' }}>
+                  <CardView card={top} size="pile" glyphs={glyphs} chosenColor={color} />
+                </div>
+                <div className="absolute inset-0" style={{ transform: 'rotateY(180deg)', backfaceVisibility: 'hidden' }} aria-hidden="true">
+                  <CardView size="pile" />
+                </div>
+              </motion.div>
+            ))}
         </AnimatePresence>
         {color && (
           <span

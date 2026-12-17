@@ -30,10 +30,13 @@ export const BOT_PROFILES: Record<AiDifficulty, BotProfile> = {
   hard: { clashCallRate: 1, catchRate: 0.92, samples: 10, depth: 24 },
 };
 
-/** Suggested human-like thinking delay (ms) before a bot acts. */
+/**
+ * Suggested human-like thinking delay (ms) before a bot acts. Long enough for the previous move's card
+ * animation to finish, so a human can follow every play.
+ */
 export function botThinkDelay(difficulty: AiDifficulty, rng: Rng): number {
-  const base = difficulty === 'hard' ? 900 : difficulty === 'medium' ? 800 : 700;
-  return base + rng.int(700);
+  const base = difficulty === 'hard' ? 1700 : difficulty === 'medium' ? 1600 : 1500;
+  return base + rng.int(800);
 }
 
 /**

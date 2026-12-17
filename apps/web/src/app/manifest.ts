@@ -9,7 +9,7 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/?source=pwa',
     scope: '/',
     display: 'standalone',
-    orientation: 'any',
+    orientation: 'landscape',
     background_color: '#04170f',
     theme_color: '#083425',
     categories: ['games', 'entertainment'],
