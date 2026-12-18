@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { BotBrain, botThinkDelay } from '@card-clash/ai-engine';
+import { BotBrain, CATCH_GRACE_MS, botThinkDelay, eventAnimationMs } from '@card-clash/ai-engine';
 import {
   BOT_NAMES,
   MAX_PLAYERS,
@@ -81,6 +81,8 @@ export class RoomActor {
   private queue: Promise<unknown> = Promise.resolve();
   private turnTimer: NodeJS.Timeout | null = null;
   private botTimer: NodeJS.Timeout | null = null;
+  /** When players' screens finish animating the latest moves (bots wait for it). */
+  private animUntil = 0;
   private reactionTimers = new Map<number, NodeJS.Timeout>();
   private graceTimers = new Map<string, NodeJS.Timeout>();
   private rematchTimer: NodeJS.Timeout | null = null;
@@ -250,6 +252,7 @@ export class RoomActor {
   }
 
   private emitEvents(events: GameEvent[], version: number) {
+    this.animUntil = Math.max(this.animUntil, Date.now() + eventAnimationMs(events));
     const emit = (target: ReturnType<IO['to']>, e: GameEvent) => {
       const channel = EVENT_CHANNEL[e.type];
       (target.emit as (ev: string, p: unknown) => void)(channel, { ...e, version });
@@ -879,8 +882,11 @@ export class RoomActor {
 
     if (this.isAutomated(s.current)) {
       const seat = s.current;
+      // Never before the previous move has finished animating on players' screens.
+      const animLeft = Math.max(0, this.animUntil - Date.now());
       const delay =
-        botThinkDelay(this.seats[seat]?.botDifficulty ?? 'medium', this.rng) * this.deps.config.BOT_DELAY_SCALE;
+        Math.max(botThinkDelay(this.seats[seat]?.botDifficulty ?? 'medium', this.rng), animLeft + 700) *
+        this.deps.config.BOT_DELAY_SCALE;
       this.botTimer = setTimeout(() => {
         void this.enqueue(() => this.botAct(seat, version)).catch((err) => this.log.error({ err }, 'bot move failed'));
       }, delay);
@@ -893,7 +899,11 @@ export class RoomActor {
       // has not moved on in the meantime.
       const intent = this.brain(p.seat).react(toPlayerView(s, p.seat));
       if (!intent) continue;
-      const delay = (700 + this.rng.int(900)) * this.deps.config.BOT_DELAY_SCALE;
+      // A catch waits for the animation plus a grace period, so a human has time to call CLASH! themselves.
+      const animLeft = Math.max(0, this.animUntil - Date.now());
+      const delay =
+        (intent.type === 'catch-clash' ? animLeft + CATCH_GRACE_MS + this.rng.int(1200) : animLeft + 700 + this.rng.int(900)) *
+        this.deps.config.BOT_DELAY_SCALE;
       this.reactionTimers.set(
         p.seat,
         setTimeout(() => {

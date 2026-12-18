@@ -1,6 +1,6 @@
 'use client';
 
-import { BotBrain, botThinkDelay } from '@card-clash/ai-engine';
+import { BotBrain, CATCH_GRACE_MS, botThinkDelay, eventAnimationMs } from '@card-clash/ai-engine';
 import {
   EngineError,
   applyAction,
@@ -48,6 +48,8 @@ export class OfflineController implements GameController {
   private eventListeners = new Set<(e: GameEvent) => void>();
   private snapshot: TableSnapshot | null = null;
   private timers: ReturnType<typeof setTimeout>[] = [];
+  /** When the table finishes animating the latest moves (bots wait for it). */
+  private animUntil = 0;
   private readonly rng = cryptoRng();
   private disposed = false;
   private saving: Promise<void> = Promise.resolve();
@@ -123,6 +125,7 @@ export class OfflineController implements GameController {
 
   private commit(res: ApplyResult) {
     this.state = res.state;
+    this.animUntil = Math.max(this.animUntil, Date.now() + eventAnimationMs(res.events));
     const mine = res.events.map((e) => projectEvent(e, HUMAN)).filter((e): e is GameEvent => e !== null);
     for (const [seat, brain] of this.brains) {
       brain.observe(res.events.map((e) => projectEvent(e, seat)).filter((e): e is GameEvent => e !== null));
@@ -182,7 +185,9 @@ export class OfflineController implements GameController {
 
     const brain = this.brains.get(s.current);
     if (brain) {
-      this.later(botThinkDelay(this.save.difficulty, this.rng), () => {
+      // Never before the previous move has finished animating.
+      const animLeft = Math.max(0, this.animUntil - Date.now());
+      this.later(Math.max(botThinkDelay(this.save.difficulty, this.rng), animLeft + 700), () => {
         if (!still()) return;
         const action = brain.decide(toPlayerView(this.state, brain.seat));
         try {
@@ -198,7 +203,10 @@ export class OfflineController implements GameController {
       if (seat === s.current || s.players[seat]?.eliminated) continue;
       const intent = b.react(toPlayerView(s, seat));
       if (!intent) continue;
-      this.later(700 + this.rng.int(900), () => {
+      // A catch waits for the animation plus a grace period, so a human has time to call CLASH! themselves.
+      const animLeft = Math.max(0, this.animUntil - Date.now());
+      const wait = intent.type === 'catch-clash' ? animLeft + CATCH_GRACE_MS + this.rng.int(1200) : animLeft + 700 + this.rng.int(900);
+      this.later(wait, () => {
         if (!still()) return;
         try {
           this.commit(applyAction(this.state, intent, { rng: this.rng, now: Date.now() }));

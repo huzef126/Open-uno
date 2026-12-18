@@ -1,6 +1,6 @@
 'use client';
 
-import { CARD_LABELS, COLOR_LABELS, isWild, type Card, type QuickChatId, type ReactionId } from '@card-clash/game-config';
+import { CARD_LABELS, COLOR_LABELS, isWild, type Card, type Color, type QuickChatId, type ReactionId } from '@card-clash/game-config';
 import { ROUND_BREAK_MS, type GameEvent, type LegalSummary, type PublicGameView } from '@card-clash/game-engine';
 import { motion } from 'motion/react';
 import { ArrowLeft, Eye, RotateCw, Volume2, VolumeX } from 'lucide-react';
@@ -274,6 +274,12 @@ export function GameTable({ controller, onLeave, matchActions, chat, bubbles, he
         }
       }
       if (e.type === 'color-chosen') addFx({ kind: 'ripple', color: e.color });
+      if (e.type === 'clash-caught') {
+        const o = offsetTo(e.seat);
+        // For your own seat, land on your avatar rather than the middle of your hand.
+        const mine = e.seat === mySeat;
+        addFx({ kind: 'hammer', dx: mine ? -(el?.clientWidth ?? 0) * 0.42 : o.x, dy: o.y, penalty: e.penalty, labelLeft: mine || o.x < -(el?.clientWidth ?? 0) * 0.3 });
+      }
     }
     const stamp = e.type === 'turn-changed' && e.seat === mySeat ? ({ text: 'YOUR TURN!', tone: 'gold' } as const) : stampFor(e);
     if (stamp) addFx({ kind: 'stamp', ...stamp });
@@ -313,6 +319,12 @@ export function GameTable({ controller, onLeave, matchActions, chat, bubbles, he
   const topOrigin = useRef<{ id: string | null; fromHand: boolean }>({ id: null, fromHand: false });
   if (topOrigin.current.id !== topId) topOrigin.current = { id: topId, fromHand: !!topId && handIds.current.has(topId) };
   const topFromHand = topOrigin.current.fromHand;
+
+  const colorCounts = useMemo(() => {
+    const out: Partial<Record<Color, number>> = {};
+    for (const c of me?.hand ?? []) if (c.color) out[c.color] = (out[c.color] ?? 0) + 1;
+    return out;
+  }, [me?.hand]);
 
   const legal = me?.legal;
   const canAct = !!me && !me.stale && !busy;
@@ -388,7 +400,8 @@ export function GameTable({ controller, onLeave, matchActions, chat, bubbles, he
   const showSwap = !!legal && canAct && legal.swapTargets.length > 0;
   const showChallenge = !!legal && canAct && legal.canChallenge && pending?.kind === 'challenge';
   const result = snap.result;
-  const hint = me && legal ? handHint(view, mySeat!, legal, playable.size, jumpIn.size) : null;
+  // While a choice panel is open over the table, it does the explaining.
+  const hint = me && legal && !showColor && !showChallenge ? handHint(view, mySeat!, legal, playable.size, jumpIn.size) : null;
   const hintEl = hint && (
     <motion.div
       key={hint.text}
@@ -559,8 +572,13 @@ export function GameTable({ controller, onLeave, matchActions, chat, bubbles, he
               <button
                 type="button"
                 className="clash-btn ml-1 size-14 text-sm sm:size-[4.5rem] sm:text-base [@media(max-height:480px)]:size-11 [@media(max-height:480px)]:text-[10px]"
-                onClick={() => void send({ type: 'declare-clash' })}
-                disabled={!legal?.canDeclareClash || !canAct}
+                onClick={() => {
+                  if (legal?.canDeclareClash && canAct) return void send({ type: 'declare-clash' });
+                  // Not a dead button: say when calling is possible.
+                  setError(meP.clashDeclared ? 'You already called CLASH!' : 'Call CLASH! when you have 2 cards and can play one — or right after playing down to 1.');
+                  setTimeout(() => setError(null), 2400);
+                }}
+                aria-disabled={!legal?.canDeclareClash || !canAct}
                 data-live={!!legal?.canDeclareClash && canAct}
                 title={legal?.canDeclareClash ? 'Call CLASH! now (C)' : 'Call CLASH! when you are about to have one card left'}
                 data-testid="clash-button"
@@ -598,6 +616,7 @@ export function GameTable({ controller, onLeave, matchActions, chat, bubbles, he
         open={showColor}
         roulette={!!legal?.chooseRouletteColor}
         glyphs={settings.colorBlindGlyphs}
+        counts={colorCounts}
         onPick={(color) => void send({ type: 'choose-color', color })}
       />
       <SwapPicker open={showSwap} view={view} targets={legal?.swapTargets ?? []} onPick={(target) => void send({ type: 'swap', target })} />

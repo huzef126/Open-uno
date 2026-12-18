@@ -36,13 +36,13 @@ const CARD_FG: Record<Color, string> = {
 const WILD_TOP = '#2c2a35';
 const WILD_BOTTOM = '#0f0e13';
 /** Cream used for the rim and the centre badge. */
-const CREAM = '#fff6e3';
+export const CREAM = '#fff6e3';
 /** Outline and drop-shadow ink for the chunky numbers and icons. */
 const INK = '#16151b';
-const CX = 60;
-const CY = 90;
+export const CX = 60;
+export const CY = 90;
 /** Radius (centre to point) of the centre hexagon badge. */
-const HEX_R = 50;
+export const HEX_R = 50;
 
 /** Fill colour of chunky art: white on wilds, the card's colour on the cream badge. */
 const FgContext = React.createContext('white');
@@ -152,7 +152,7 @@ function ChunkyText({
 }
 
 /** Pointy-top hexagon with softly rounded corners. */
-function hexPath(cx = CX, cy = CY, r = HEX_R, round = 0.14) {
+export function hexPath(cx = CX, cy = CY, r = HEX_R, round = 0.14) {
   const pts = Array.from({ length: 6 }, (_, i) => {
     const a = (Math.PI / 3) * i - Math.PI / 2;
     return [cx + r * Math.cos(a), cy + r * Math.sin(a)] as const;
@@ -481,4 +481,39 @@ export function allCardFaces(): (CardFace | null)[] {
   }
   for (const kind of WILD_FACE_KINDS) faces.push({ kind, color: null, value: null });
   return faces;
+}
+
+/** Clockwise order of the colour slices on the wild hexagon (starting at 9 o'clock), as drawn by WildHex. */
+const DRAWN_ORDER: readonly Color[] = ['red', 'blue', 'yellow', 'green'];
+export const WILD_SLICE_ORDER: readonly Color[] = [
+  ...DRAWN_ORDER.filter((c) => COLORS.includes(c)),
+  // Any colour added later gets its own slice too.
+  ...COLORS.filter((c) => !DRAWN_ORDER.includes(c)),
+];
+
+/** The text drawn over the big hexagon of a wild card (+4, ?, captions), without the hexagon itself. */
+export function WildCenterText({ card }: { card: CardFace }) {
+  switch (card.kind) {
+    case 'wild_draw4':
+    case 'wild_draw6':
+      return <ChunkyText text={card.kind === 'wild_draw4' ? '+4' : '+6'} size={46} />;
+    case 'wild_reverse_draw4':
+      return (
+        <g>
+          <ChunkyText text="+4" size={42} y={CY - 8} />
+          <Caption text="⇄ REVERSE" />
+        </g>
+      );
+    case 'wild_draw10':
+      return <ChunkyText text="+10" size={38} />;
+    case 'wild_roulette':
+      return (
+        <g>
+          <ChunkyText text="?" size={50} y={CY - 8} />
+          <Caption text="ROULETTE" />
+        </g>
+      );
+    default:
+      return null;
+  }
 }

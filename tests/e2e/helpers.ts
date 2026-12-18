@@ -62,7 +62,7 @@ export async function step(page: Page): Promise<StepResult> {
   if (await tryClick(page, page.getByTestId('round-ready'))) return 'acted';
   const swap = page.getByRole('dialog', { name: 'Swap hands' });
   if (await swap.isVisible()) return (await tryClick(page, swap.getByRole('button').first())) ? 'acted' : 'idle';
-  const challenge = page.getByRole('dialog', { name: 'Wild Draw Four!' });
+  const challenge = page.getByRole('dialog', { name: /Wild Draw Four/ });
   if (await challenge.isVisible()) return (await tryClick(page, challenge.getByRole('button', { name: /^Draw/ }))) ? 'acted' : 'idle';
   if (await tryClick(page, page.getByTestId('clash-button'))) return 'acted';
   if (await tryClick(page, page.getByTestId('accept-penalty'))) return 'acted';

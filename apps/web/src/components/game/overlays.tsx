@@ -4,7 +4,7 @@ import { COLORS, COLOR_LABELS, type Color } from '@card-clash/game-config';
 import type { PublicGameView } from '@card-clash/game-engine';
 import type { MatchResultDto } from '@card-clash/shared-types';
 import { Crown, Trophy } from 'lucide-react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -14,43 +14,103 @@ import { CARD_HEX } from './card';
 
 const GLYPH: Record<Color, string> = { red: '▲', blue: '●', green: '■', yellow: '★' };
 
+/** One donut slice of the colour wheel, from angle a0 to a1 (degrees, clockwise from 12 o'clock). */
+function ringSlice(a0: number, a1: number, r0: number, r1: number) {
+  const pt = (a: number, r: number) => {
+    const t = ((a - 90) * Math.PI) / 180;
+    return `${(100 + r * Math.cos(t)).toFixed(2)} ${(100 + r * Math.sin(t)).toFixed(2)}`;
+  };
+  const large = a1 - a0 > 180 ? 1 : 0;
+  return `M${pt(a0, r1)} A${r1} ${r1} 0 ${large} 1 ${pt(a1, r1)} L${pt(a1, r0)} A${r0} ${r0} 0 ${large} 0 ${pt(a0, r0)} Z`;
+}
+
+/**
+ * Colour choice as a wheel over the table: no backdrop, so your hand stays in view while you decide.
+ * One slice per colour (however many the game has), each showing how many cards of it you hold.
+ */
 export function ColorPicker({
   open,
   roulette,
   onPick,
   glyphs,
+  counts,
 }: {
   open: boolean;
   roulette: boolean;
   onPick: (c: Color) => void;
   glyphs: boolean;
+  /** Cards of each colour in your hand. */
+  counts?: Partial<Record<Color, number>>;
 }) {
+  const n = COLORS.length;
+  const span = 360 / n;
+  const gap = 3;
   return (
-    <Dialog open={open}>
-      <DialogContent hideClose onEscapeKeyDown={(e) => e.preventDefault()} onPointerDownOutside={(e) => e.preventDefault()}>
-        <DialogTitle>{roulette ? 'Colour Roulette' : 'Choose a colour'}</DialogTitle>
-        <DialogDescription>
-          {roulette
-            ? 'Pick a colour. You will reveal cards from the deck until that colour turns up — and keep every revealed card.'
-            : 'The next player must match this colour.'}
-        </DialogDescription>
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          {COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => onPick(c)}
-              className="flex h-20 items-center justify-center gap-2 rounded-2xl text-lg font-black shadow-lg ring-2 ring-white/30 transition hover:scale-[1.03] active:scale-95"
-              style={{ background: CARD_HEX[c], color: c === 'yellow' ? '#1a1300' : 'white' }}
-              data-testid={`color-${c}`}
-            >
-              {glyphs && <span aria-hidden="true">{GLYPH[c]}</span>}
-              {COLOR_LABELS[c]}
-            </button>
-          ))}
-        </div>
-      </DialogContent>
-    </Dialog>
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          role="dialog"
+          aria-modal="false"
+          aria-label={roulette ? 'Colour Roulette: pick a colour' : 'Choose a colour'}
+          className="pointer-events-none fixed inset-x-0 top-[40%] z-50 flex -translate-y-1/2 justify-center [@media(max-height:480px)]:top-[38%]"
+          initial={{ opacity: 0, scale: 0.5, rotate: -90 }}
+          animate={{ opacity: 1, scale: 1, rotate: 0 }}
+          exit={{ opacity: 0, scale: 0.6 }}
+          transition={{ type: 'spring', stiffness: 220, damping: 20 }}
+        >
+          <svg viewBox="0 0 200 200" className="pointer-events-auto size-56 drop-shadow-[0_10px_24px_rgb(0_0_0/0.6)] sm:size-64 [@media(max-height:480px)]:size-44">
+            {COLORS.map((c, i) => {
+              const a0 = i * span + gap / 2;
+              const a1 = (i + 1) * span - gap / 2;
+              const mid = ((((a0 + a1) / 2 - 90) * Math.PI) / 180);
+              const tx = 100 + 70 * Math.cos(mid);
+              const ty = 100 + 70 * Math.sin(mid);
+              const ink = c === 'yellow' ? '#1a1300' : 'white';
+              const held = counts?.[c] ?? 0;
+              const pick = () => onPick(c);
+              return (
+                <motion.g
+                  key={c}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${COLOR_LABELS[c]}${counts ? `, ${held} in your hand` : ''}`}
+                  data-testid={`color-${c}`}
+                  className="cursor-pointer outline-none [&:focus-visible>path]:stroke-[5]"
+                  style={{ transformBox: 'view-box', transformOrigin: '100px 100px' }}
+                  whileHover={{ scale: 1.06 }}
+                  whileTap={{ scale: 0.94 }}
+                  onClick={pick}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      pick();
+                    }
+                  }}
+                >
+                  <path d={ringSlice(a0, a1, 44, 96)} fill={CARD_HEX[c]} stroke="white" strokeWidth={3} />
+                  <text x={tx} y={ty - 4} textAnchor="middle" dominantBaseline="central" fontSize="15" fontWeight={900} fill={ink}>
+                    {glyphs ? `${GLYPH[c]} ` : ''}
+                    {COLOR_LABELS[c]}
+                  </text>
+                  {counts && (
+                    <text x={tx} y={ty + 13} textAnchor="middle" dominantBaseline="central" fontSize="11" fontWeight={800} fill={ink} opacity={0.85}>
+                      {held} {held === 1 ? 'card' : 'cards'}
+                    </text>
+                  )}
+                </motion.g>
+              );
+            })}
+            <circle cx="100" cy="100" r="40" fill="#14121f" stroke="white" strokeWidth={3} />
+            <text x="100" y="94" textAnchor="middle" fontSize="12" fontWeight={900} fill="white">
+              {roulette ? 'ROULETTE' : 'PICK A'}
+            </text>
+            <text x="100" y="110" textAnchor="middle" fontSize="12" fontWeight={900} fill="white">
+              {roulette ? 'colour' : 'COLOUR'}
+            </text>
+          </svg>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -108,24 +168,41 @@ export function ChallengePrompt({
   onAccept: () => void;
 }) {
   const name = view.players[offender]?.name ?? 'They';
+  // A panel over the table, not a modal: no backdrop, so you can check your own hand before deciding.
   return (
-    <Dialog open={open}>
-      <DialogContent hideClose onEscapeKeyDown={(e) => e.preventDefault()} onPointerDownOutside={(e) => e.preventDefault()}>
-        <DialogTitle>Wild Draw Four!</DialogTitle>
-        <DialogDescription>
-          {name} played a Wild Draw Four. If you think they had a card of the current colour, challenge: if you are right
-          they draw 4 instead; if you are wrong you draw 6.
-        </DialogDescription>
-        <div className="mt-5 grid grid-cols-2 gap-3">
-          <Button variant="danger" size="lg" onClick={onChallenge}>
-            Challenge
-          </Button>
-          <Button variant="secondary" size="lg" onClick={onAccept}>
-            Draw {amount}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          role="dialog"
+          aria-modal="false"
+          aria-labelledby="challenge-title"
+          aria-describedby="challenge-desc"
+          className="pointer-events-none fixed inset-x-0 top-[38%] z-50 flex -translate-y-1/2 justify-center px-3 [@media(max-height:480px)]:top-[34%]"
+          initial={{ opacity: 0, y: -20, scale: 0.85 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.9 }}
+          transition={{ type: 'spring', stiffness: 260, damping: 22 }}
+          data-testid="challenge-prompt"
+        >
+          <div className="pointer-events-auto w-full max-w-sm rounded-2xl border-2 border-white/80 bg-[#14121f]/95 p-4 text-center shadow-[0_12px_30px_rgb(0_0_0/0.6)] [@media(max-height:480px)]:max-w-md [@media(max-height:480px)]:p-2.5">
+            <h2 id="challenge-title" className="text-xl font-black [@media(max-height:480px)]:text-base">
+              Wild Draw Four from {name}!
+            </h2>
+            <p id="challenge-desc" className="mt-1 text-sm text-white/80 [@media(max-height:480px)]:text-xs">
+              Think they had a card of the current colour? Challenge: if you are right they draw {amount}; if you are wrong you draw {amount + 2}.
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2 [@media(max-height:480px)]:mt-2">
+              <button type="button" className="game-btn game-btn-red" onClick={onChallenge} data-testid="challenge-button">
+                Challenge
+              </button>
+              <button type="button" className="game-btn game-btn-slate" onClick={onAccept} data-testid="decline-challenge">
+                Draw {amount}
+              </button>
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
